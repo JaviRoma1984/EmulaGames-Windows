@@ -292,6 +292,14 @@ public static class GenericPads
     private static System.Threading.Timer? _scanner;
     private static readonly object ScanLock = new();
 
+    /**
+     * Hasta cuándo hay que pedirle a winmm que vuelva a mirar qué hay enchufado. Pedírselo congela la lectura de los mandos
+     * unos 20 ms (medido: más que un fotograma), así que solo se hace al abrir la app y cuando Windows avisa de que se ha
+     * enchufado o quitado algo, no cada 2 segundos.
+     */
+    private static long _refreshUntil = long.MaxValue;
+    private static readonly long RefreshWindow = 6 * System.Diagnostics.Stopwatch.Frequency;
+
     /** Lee el mando genérico [slot] (0–3). Los mandos se buscan de fondo cada 2 segundos (enchufar y desenchufar). */
     public static XInputPads.PadState Read(int slot)
     {
@@ -349,9 +357,20 @@ public static class GenericPads
         lock (ScanLock)
         {
             if (_scanner != null) return;
+            _refreshUntil = System.Diagnostics.Stopwatch.GetTimestamp() + RefreshWindow;
             Scan();
             _scanner = new System.Threading.Timer(_ => Scan(), null, 2000, 2000);
         }
+    }
+
+    /**
+     * Windows avisa de que se ha enchufado o quitado un aparato (lo manda la ventana). Durante unos segundos se vuelve a
+     * mirar con winmm, que tarda un poco en ver un mando recién enchufado.
+     */
+    public static void DevicesChanged()
+    {
+        Interlocked.Exchange(ref _refreshUntil, System.Diagnostics.Stopwatch.GetTimestamp() + RefreshWindow);
+        _scanner?.Change(500, 2000);
     }
 
     /** Busca los mandos conectados (fuera de los hilos del juego y de la ventana: preguntar por uno que no está es lento). */
@@ -362,7 +381,9 @@ public static class GenericPads
             lock (ScanLock)
             {
                 var old = _slots;
-                if (old.Any(d => d == null)) joyConfigChanged(0); // así winmm ve también los recién enchufados
+                // Así winmm ve también los recién enchufados (solo si cabe alguno más y Windows ha avisado hace poco).
+                if (old.Any(d => d == null) && System.Diagnostics.Stopwatch.GetTimestamp() < Interlocked.Read(ref _refreshUntil))
+                    joyConfigChanged(0);
                 var found = new List<Device>();
                 var count = joyGetNumDevs();
                 for (uint id = 0; id < count && found.Count < Max; id++)
@@ -375,20 +396,15 @@ public static class GenericPads
                     if (IsXInput(caps.Mid, name)) continue;
                     found.Add(old.FirstOrDefault(d => d?.Id == id && d.Caps.Pid == caps.Pid) ?? new Device(id, caps, name));
                 }
-                // Cada mando se queda en su hueco mientras siga conectado (para no cambiar de jugador a media partida).
-                var slots = new Device?[Max];
-                foreach (var d in found)
+                var ids = AssignSlots(old.Select(d => d?.Id).ToArray(), found.Select(d => d.Id).ToList());
+                var slots = ids.Select(id => id == null ? null : found.First(d => d.Id == id)).ToArray();
+                for (var i = 0; i < Max; i++)
                 {
-                    var keep = Array.FindIndex(old, o => o?.Id == d.Id);
-                    if (keep >= 0 && slots[keep] == null) slots[keep] = d;
+                    if (slots[i] is { } d && !old.Contains(d))
+                        AppLog.Write($"Mando USB genérico {i + 1} conectado: «{d.Name}» (VID {d.Caps.Mid:X4}, PID {d.Caps.Pid:X4}, {d.Caps.NumButtons} botones, winmm {d.Id})");
+                    if (old[i] is { } gone && !slots.Contains(gone))
+                        AppLog.Write($"Mando USB genérico {i + 1} desconectado: «{gone.Name}»");
                 }
-                foreach (var d in found.Where(d => !slots.Contains(d)))
-                {
-                    var free = Array.IndexOf(slots, null);
-                    if (free >= 0) slots[free] = d;
-                }
-                foreach (var d in slots.Where(d => d != null && !old.Contains(d)))
-                    AppLog.Write($"Mando USB genérico conectado: «{d!.Name}» (VID {d.Caps.Mid:X4}, PID {d.Caps.Pid:X4}, {d.Caps.NumButtons} botones)");
                 _slots = slots;
             }
         }
@@ -396,6 +412,28 @@ public static class GenericPads
         {
             AppLog.Write("No se pudieron buscar mandos USB genéricos: " + e.Message);
         }
+    }
+
+    /**
+     * Reparte los mandos encontrados ([found], por su número en winmm) en los huecos. Dos mandos iguales (mismo modelo y
+     * nombre) tienen números distintos, así que no se confunden. Cada mando se queda en el hueco que tenía mientras siga
+     * conectado, para no cambiar de jugador a media partida; los nuevos ocupan el primer hueco libre.
+     */
+    public static uint?[] AssignSlots(IReadOnlyList<uint?> old, IReadOnlyList<uint> found)
+    {
+        var slots = new uint?[Max];
+        foreach (var id in found)
+        {
+            for (var i = 0; i < Math.Min(Max, old.Count); i++)
+                if (old[i] == id && slots[i] == null) { slots[i] = id; break; }
+        }
+        foreach (var id in found)
+        {
+            if (slots.Contains(id)) continue;
+            var free = Array.IndexOf(slots, null);
+            if (free >= 0) slots[free] = id;
+        }
+        return slots;
     }
 
     /** El nombre del mando que guarda Windows («Generic   USB  Joystick»...), por su VID y PID. */

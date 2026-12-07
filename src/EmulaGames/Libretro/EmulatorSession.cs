@@ -250,10 +250,13 @@ public sealed unsafe class EmulatorSession : IRetroFrontend, IDisposable
         // Mandos: el primero es del jugador 1 y el segundo del 2 (en las consolas de dos jugadores).
         var pads = ConnectedPads();
         var twoPlayers = Console.MaxPlayers >= 2 && _settings.DosJugadores;
+        if (twoPlayers && _padCount >= 0 && pads.Count != _padCount)
+            Message?.Invoke(PadsMessage(pads.Count, _settings.JugadoresCambiados)); // se ha enchufado o quitado un mando
+        _padCount = pads.Count;
         for (var k = 0; k < pads.Count; k++)
         {
             var (index, s) = pads[k];
-            var player = twoPlayers && k < 2 ? (k ^ (_settings.JugadoresCambiados ? 1 : 0)) : 0;
+            var player = PlayerOf(k, twoPlayers, _settings.JugadoresCambiados);
             uint b = 0;
             foreach (var (button, padKey) in _map.Pad)
                 if (s.Has(padKey)) b |= 1u << (int)button;
@@ -308,6 +311,23 @@ public sealed unsafe class EmulatorSession : IRetroFrontend, IDisposable
                 return 0;
         }
     }
+
+    private int _padCount = -1;
+
+    /**
+     * El jugador (0 = J1, 1 = J2) que maneja el mando [k] de los conectados, en orden: primero los de Xbox y luego los USB
+     * genéricos, cada uno en su hueco. Con dos jugadores, el primero es J1 y el segundo J2 (al revés si se han cambiado);
+     * los demás, y todos con un jugador, manejan a J1.
+     */
+    public static int PlayerOf(int k, bool twoPlayers, bool swapped) => twoPlayers && k < 2 ? k ^ (swapped ? 1 : 0) : 0;
+
+    /** El aviso al enchufar o quitar un mando en una partida de dos jugadores. */
+    public static string PadsMessage(int count, bool swapped) => count switch
+    {
+        0 => "Sin mandos: juega con el teclado",
+        1 => $"1 mando: maneja al jugador {PlayerOf(0, true, swapped) + 1}",
+        _ => $"{count} mandos: el primero es el jugador {PlayerOf(0, true, swapped) + 1} y el segundo el jugador {PlayerOf(1, true, swapped) + 1}",
+    };
 
     /** Back + Start a la vez en un mando: abre «¿Salir de la partida?» (los mandos no tienen tecla Esc). */
     public event Action? ExitComboPressed;

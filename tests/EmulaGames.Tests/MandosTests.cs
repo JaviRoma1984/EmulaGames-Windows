@@ -74,6 +74,49 @@ public class MandosTests
     }
 
     [Fact]
+    public void DosMandosUsbIgualesSonElJugador1YEl2()
+    {
+        // Dos mandos del mismo modelo: winmm les da números distintos (0 y 1).
+        var huecos = GenericPads.AssignSlots(new uint?[GenericPads.Max], [0u, 1u]);
+        Assert.Equal(new uint?[] { 0, 1, null, null }, huecos);
+        // Sin mandos de Xbox, el primero conectado es el jugador 1 y el segundo el jugador 2.
+        Assert.Equal(0, EmulatorSession.PlayerOf(0, twoPlayers: true, swapped: false));
+        Assert.Equal(1, EmulatorSession.PlayerOf(1, twoPlayers: true, swapped: false));
+        // «Intercambiar los mandos» les da la vuelta; con un jugador, todos manejan al 1.
+        Assert.Equal(1, EmulatorSession.PlayerOf(0, twoPlayers: true, swapped: true));
+        Assert.Equal(0, EmulatorSession.PlayerOf(1, twoPlayers: true, swapped: true));
+        Assert.Equal(0, EmulatorSession.PlayerOf(1, twoPlayers: false, swapped: false));
+        Assert.Equal(0, EmulatorSession.PlayerOf(2, twoPlayers: true, swapped: false)); // un tercer mando ayuda al 1
+    }
+
+    [Fact]
+    public void CadaMandoSeQuedaEnSuHuecoAunqueWindowsLosDeEnOtroOrden()
+    {
+        var antes = new uint?[] { 0, 1, null, null };
+        Assert.Equal(antes, GenericPads.AssignSlots(antes, [1u, 0u]));
+        // Se enchufa un tercero: va al primer hueco libre sin mover a los otros dos.
+        Assert.Equal(new uint?[] { 0, 1, 2, null }, GenericPads.AssignSlots(antes, [2u, 1u, 0u]));
+    }
+
+    [Fact]
+    public void AlQuitarElPrimerMandoElSegundoNoSeMueveDeHueco()
+    {
+        var sinElPrimero = GenericPads.AssignSlots(new uint?[] { 0, 1, null, null }, [1u]);
+        Assert.Equal(new uint?[] { null, 1, null, null }, sinElPrimero);
+        // Al volver a enchufarlo, recupera el primer hueco.
+        Assert.Equal(new uint?[] { 0, 1, null, null }, GenericPads.AssignSlots(sinElPrimero, [0u, 1u]));
+    }
+
+    [Fact]
+    public void AlEnchufarOQuitarUnMandoSeAvisaDeQuienEsQuien()
+    {
+        Assert.Equal("2 mandos: el primero es el jugador 1 y el segundo el jugador 2", EmulatorSession.PadsMessage(2, swapped: false));
+        Assert.Equal("2 mandos: el primero es el jugador 2 y el segundo el jugador 1", EmulatorSession.PadsMessage(2, swapped: true));
+        Assert.Equal("1 mando: maneja al jugador 1", EmulatorSession.PadsMessage(1, swapped: false));
+        Assert.Equal("Sin mandos: juega con el teclado", EmulatorSession.PadsMessage(0, swapped: false));
+    }
+
+    [Fact]
     public void LosMandosDeXboxNoSeLeenDosVeces()
     {
         Assert.True(GenericPads.IsXInput(0x045E, "Controla. Microsoft PC-joystick"));

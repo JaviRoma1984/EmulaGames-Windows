@@ -36,6 +36,13 @@ estilo PlayStation o Super Nintendo): también valen, hasta 4 además de los de 
 mando de PlayStation y se pasan al de Xbox por posición: ✕ (abajo) = (A), ○ = (B), □ = (X), △ = (Y), L1/R1 = LB/RB,
 L2/R2 = LT/RT, Select = Back. Si en tu mando algún botón no cae donde debe, se cambia en **F1 · Controles**.
 
+**Dos jugadores** (PlayStation, Mega Drive, MAME y NEO-GEO): con dos mandos, el primero conectado maneja al jugador 1
+y el segundo al jugador 2 (primero los de Xbox y luego los USB genéricos). Dos mandos USB iguales, del mismo modelo, no
+se confunden: cada uno se queda con su jugador mientras siga enchufado, y al enchufar o quitar uno en plena partida
+sale un aviso de quién es quién. En el menú ⋮ de la partida se puede jugar a uno o intercambiar los mandos (J1 ⇄ J2).
+Los mandos USB solo se vuelven a buscar cuando Windows avisa de que se ha enchufado algo: buscarlos todo el rato daba
+un pequeño tirón cada 2 segundos.
+
 | Consola | Botones (teclado / mando de Xbox) |
 |---|---|
 | Game Boy y Color | A = X / (B) · B = Z / (A) |
@@ -138,3 +145,4 @@ La app es GPL-3.0 ([LICENSE](LICENSE)). mGBA es MPL-2.0; PCSX ReARMed y PPSSPP, 
 | F19 | Carátulas más rápidas: la del juego elegido pasa delante y las de la consola abierta se bajan de fondo, 3 a la vez; nombres con números romanos y subtítulos | 🟡 (instalado) |
 | F20 | Los CD que no son de PlayStation (datos en MODE1, como los Metal Slug de NEO-GEO CD) ya no salen en la PlayStation | 🟡 (instalado) |
 | F21 | Mandos USB genéricos (DirectInput/HID, como tu «Generic USB Joystick» DragonRise) en menús y juegos, con los botones por posición | 🟡 (tu mando se reconoce; falta que lo pruebes jugando) |
+| F22 | Hasta 2 mandos USB iguales a dobles: el 1.º es J1 y el 2.º J2, cada uno se queda con su jugador, aviso al enchufar o quitar uno, sin tirones por buscar mandos | 🟡 (probado con tu mando y con pruebas; falta jugar a dobles con dos) |

@@ -52,7 +52,17 @@ public partial class MainWindow : Window, IAppHost
             _toastTimer.Stop();
             Toast.BeginAnimation(OpacityProperty, new DoubleAnimation(0, TimeSpan.FromMilliseconds(420)));
         };
-        SourceInitialized += (_, _) => DarkTitleBar();
+        SourceInitialized += (_, _) =>
+        {
+            DarkTitleBar();
+            // Windows avisa a las ventanas cuando se enchufa o se quita un aparato: entonces se buscan los mandos USB.
+            HwndSource.FromHwnd(new WindowInteropHelper(this).Handle)?.AddHook((IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled) =>
+            {
+                const int WmDeviceChange = 0x0219;
+                if (msg == WmDeviceChange) GenericPads.DevicesChanged();
+                return IntPtr.Zero;
+            });
+        };
         Loaded += OnLoaded;
         Activated += (_, _) =>
         {

@@ -1,0 +1,50 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <PlatformTarget>x64</PlatformTarget>
+    <AssemblyName>EmulaGames</AssemblyName>
+    <RootNamespace>EmulaGames</RootNamespace>
+    <ApplicationIcon>Assets\emulagames.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <Version>1.0.0</Version>
+    <Product>EmulaGames</Product>
+    <Description>EmulaGames para Windows: Game Boy, Game Boy Color, Game Boy Advance, PlayStation, PSP y MAME</Description>
+    <Copyright>JaviRoma1984 · GPL-3.0</Copyright>
+    <SatelliteResourceLanguages>es</SatelliteResourceLanguages>
+    <InvariantGlobalization>false</InvariantGlobalization>
+  </PropertyGroup>
+
+  <!-- Un solo .exe: al publicar, todo (también .NET) va dentro del ejecutable. -->
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <DebugType>none</DebugType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Los núcleos libretro (ver cores/LEEME.md) van dentro del .exe y se sacan a %LOCALAPPDATA%\EmulaGames\nucleos la primera vez. -->
+    <EmbeddedResource Include="..\..\cores\*.dll" LogicalName="nucleos/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\..\cores\PPSSPP.zip" LogicalName="sistema/PPSSPP.zip" />
+    <EmbeddedResource Include="Assets\mame_juegos.txt" LogicalName="mame_juegos.txt" />
+    <EmbeddedResource Include="Assets\demo\*" LogicalName="demo/%(Filename)%(Extension)" />
+    <Resource Include="Assets\emulagames.ico" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="EmulaGames.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- WPF no trae System.IO entre los using implícitos (choca con System.Windows.Shapes.Path). -->
+    <Using Include="System.IO" />
+  </ItemGroup>
+</Project>

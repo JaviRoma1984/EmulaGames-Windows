@@ -1,0 +1,13 @@
+# Compilación
+bin/
+obj/
+publicar/
+*.user
+*.suo
+.vs/
+.vscode/
+TestResults/
+
+# Pruebas locales
+scratch/
+*.log

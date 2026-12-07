@@ -129,4 +129,4 @@ La app es GPL-3.0 ([LICENSE](LICENSE)). mGBA es MPL-2.0; PCSX ReARMed y PPSSPP, 
 | F15 | NEO-GEO después de MAME (mismo núcleo, juegos que dependen de `neogeo.zip`), con su dibujo y botones A B C D | 🟡 (sin juegos de Neo Geo en tu carpeta) |
 | F16 | Aviso de caída del emulador con «Reintentar ahora» | 🟡 |
 | F17 | Demos propias de Game Boy, Color y Advance para probar sin juegos | 🟡 |
-| F18 | Subir a GitHub (JaviRoma1984/EmulaGames-Windows) | ⏳ pendiente de que lo pidas |
+| F18 | Subir a GitHub (JaviRoma1984/EmulaGames-Windows) | 🟡 (subido el 08-12-2026, commit 2401b61, a tu orden; cada subida nueva, cuando la pidas) |

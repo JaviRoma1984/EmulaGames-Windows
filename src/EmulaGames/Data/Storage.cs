@@ -158,6 +158,8 @@ public sealed class LibraryState
     public Dictionary<string, long> Jugado { get; set; } = new();
     /** Lo que ya se miró dentro de cada imagen de disco («ruta|tamaño|fecha» -> consola, o «?»). */
     public Dictionary<string, string> TiposDeDisco { get; set; } = new();
+    /** Con qué versión del reconocimiento de discos se miró lo de arriba (si cambia, se vuelve a mirar). */
+    public int TiposDeDiscoVersion { get; set; }
     /** Juegos que hicieron caer la app: se abren en «modo seguro». */
     public HashSet<string> Fallos { get; set; } = new();
     /** El juego que se estaba abriendo/jugando (se borra al salir bien: si sigue aquí al arrancar, la app se cayó). */

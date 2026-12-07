@@ -186,13 +186,16 @@ public static class DiscSniffer
 {
     public enum Kind { Psp, Ps1, Ps2, Unknown }
 
+    /** Sube cuando cambia cómo se reconocen los discos: lo recordado de antes se vuelve a mirar. */
+    public const int Version = 2;
+
     public static readonly HashSet<string> Extensions = ["iso", "chd", "pbp", "cso"];
 
     private const long UmdMaxBytes = 2_000_000_000L;
 
     public static Kind Sniff(string extension, IByteSource source) => extension.ToLowerInvariant() switch
     {
-        "cue" => Kind.Ps1,
+        "cue" => CueIsPs1(source) ? Kind.Ps1 : Kind.Unknown,
         "pbp" => PspImage.Check(source) switch
         {
             PspImage.Result.Ok => Kind.Psp,
@@ -210,7 +213,58 @@ public static class DiscSniffer
         var h = source.Read(0, 124);
         if (h == null || Encoding.Latin1.GetString(h, 0, 8) != "MComprHD") return Kind.Unknown;
         if (Be32(h, 12) != 5) return Kind.Unknown;
-        return Be32(h, 60) switch { 2448 => Kind.Ps1, 2048 => Kind.Ps2, _ => Kind.Unknown };
+        return Be32(h, 60) switch
+        {
+            2448 => FirstTrackType(source, h) is { } type && !type.StartsWith("MODE2", StringComparison.OrdinalIgnoreCase) ? Kind.Unknown : Kind.Ps1,
+            2048 => Kind.Ps2,
+            _ => Kind.Unknown,
+        };
+    }
+
+    /**
+     * El tipo de la primera pista de un CD en .chd («MODE2_RAW», «MODE1_RAW», «AUDIO»...), de la lista de pistas que el
+     * .chd guarda sin comprimir. Los discos de PlayStation llevan los datos en MODE2; uno en MODE1 es de otra consola
+     * (NEO-GEO CD, Mega-CD, PC Engine CD...). Null si no trae la lista.
+     */
+    private static string? FirstTrackType(IByteSource source, byte[] header)
+    {
+        var meta = (long)((ulong)Be32(header, 48) << 32 | (ulong)Be32(header, 52));
+        for (var i = 0; meta > 0 && i < 200; i++)
+        {
+            var e = source.Read(meta, 16);
+            if (e == null) return null;
+            var tag = Encoding.Latin1.GetString(e, 0, 4);
+            var length = (e[5] << 16) | (e[6] << 8) | e[7];
+            var next = (long)((ulong)Be32(e, 8) << 32 | (ulong)Be32(e, 12));
+            if (tag is "CHT2" or "CHTR" && length is > 0 and < 1024)
+            {
+                var text = source.Read(meta + 16, length) is { } data ? Encoding.Latin1.GetString(data).TrimEnd('\0') : "";
+                if (TrackField(text, "TRACK") == "1") return TrackField(text, "TYPE");
+            }
+            meta = next;
+        }
+        return null;
+    }
+
+    private static string? TrackField(string text, string name)
+    {
+        foreach (var part in text.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+            if (part.StartsWith(name + ":", StringComparison.Ordinal)) return part[(name.Length + 1)..];
+        return null;
+    }
+
+    /** Una hoja de pistas .cue es de PlayStation si su primera pista es de datos MODE2 (o si no dice el tipo). */
+    public static bool CueIsPs1(IByteSource source)
+    {
+        var bytes = source.Read(0, (int)Math.Min(source.Size, 64 * 1024));
+        if (bytes == null) return true;
+        return CueIsPs1(Encoding.Latin1.GetString(bytes));
+    }
+
+    public static bool CueIsPs1(string cue)
+    {
+        var track = cue.Split('\n').Select(l => l.Trim().ToUpperInvariant()).FirstOrDefault(l => l.StartsWith("TRACK "));
+        return track == null || !track.Contains("MODE1");
     }
 
     private static Kind SniffCso(IByteSource source)

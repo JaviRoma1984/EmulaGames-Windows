@@ -136,6 +136,12 @@ public sealed class GameLibrary
                 var files = ListFolder(folder, out readable);
                 _lastFiles = files;
                 var kindsChanged = false;
+                if (State.TiposDeDiscoVersion != DiscSniffer.Version)
+                {
+                    State.TiposDeDisco.Clear();
+                    State.TiposDeDiscoVersion = DiscSniffer.Version;
+                    kindsChanged = true;
+                }
                 foreach (var f in files)
                 {
                     var name = Names.GameFileName(f.Name, f.Directory?.Name);
@@ -208,7 +214,7 @@ public sealed class GameLibrary
         // un .md, un cartucho o un texto (README.md): se mira dentro.
         if (ext is "bin" or "md") return MegaDrive.IsRom(f.FullName) ? Consoles.MEGADRIVE : null;
         var candidates = Consoles.Candidates(ext);
-        if (candidates.Count <= 1 && !DiscSniffer.Extensions.Contains(ext)) return candidates.FirstOrDefault();
+        if (candidates.Count <= 1 && !DiscSniffer.Extensions.Contains(ext) && ext != "cue") return candidates.FirstOrDefault();
         var key = $"{f.FullName}|{f.Length}|{f.LastWriteTimeUtc.Ticks}";
         if (State.TiposDeDisco.TryGetValue(key, out var known)) return candidates.FirstOrDefault(c => c.Id == known);
         var kind = FileByteSource.With(f.FullName, s => (DiscSniffer.Kind?)DiscSniffer.Sniff(ext, s));

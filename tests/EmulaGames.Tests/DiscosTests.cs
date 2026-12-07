@@ -68,6 +68,48 @@ public class DiscosTests
         Assert.Equal(DiscSniffer.Kind.Ps1, DiscSniffer.Sniff("chd", new EnMemoria(chd)));
     }
 
+    /** Un .chd de CD con su lista de pistas (como la guarda chdman: una entrada «CHT2» por pista, sin comprimir). */
+    private static byte[] ChdConPistas(params string[] tipos)
+    {
+        var cabecera = new byte[124];
+        Encoding.ASCII.GetBytes("MComprHD").CopyTo(cabecera, 0);
+        BinaryPrimitives.WriteInt32BigEndian(cabecera.AsSpan(12), 5);
+        BinaryPrimitives.WriteInt64BigEndian(cabecera.AsSpan(48), 124); // la lista empieza justo después
+        BinaryPrimitives.WriteInt32BigEndian(cabecera.AsSpan(60), 2448);
+        var chd = new List<byte>(cabecera);
+        for (var i = 0; i < tipos.Length; i++)
+        {
+            var texto = Encoding.ASCII.GetBytes($"TRACK:{i + 1} TYPE:{tipos[i]} SUBTYPE:NONE FRAMES:1000 PREGAP:0 PGTYPE:MODE1 PGSUB:NONE POSTGAP:0\0");
+            var entrada = new byte[16];
+            Encoding.ASCII.GetBytes("CHT2").CopyTo(entrada, 0);
+            entrada[5] = (byte)(texto.Length >> 16);
+            entrada[6] = (byte)(texto.Length >> 8);
+            entrada[7] = (byte)texto.Length;
+            var siguiente = i == tipos.Length - 1 ? 0 : chd.Count + 16 + texto.Length;
+            BinaryPrimitives.WriteInt64BigEndian(entrada.AsSpan(8), siguiente);
+            chd.AddRange(entrada);
+            chd.AddRange(texto);
+        }
+        return chd.ToArray();
+    }
+
+    [Fact]
+    public void UnChdDeCdConDatosEnMode2EsDePs1() =>
+        Assert.Equal(DiscSniffer.Kind.Ps1, DiscSniffer.Sniff("chd", new EnMemoria(ChdConPistas("MODE2_RAW", "AUDIO"))));
+
+    [Fact]
+    public void UnChdDeCdConDatosEnMode1NoEsDePs1() =>
+        // Como los Metal Slug de NEO-GEO CD: datos en MODE1 y luego la música.
+        Assert.Equal(DiscSniffer.Kind.Unknown, DiscSniffer.Sniff("chd", new EnMemoria(ChdConPistas("MODE1_RAW", "AUDIO", "AUDIO"))));
+
+    [Fact]
+    public void UnCueSoloEsDePs1SiSuPrimeraPistaEsMode2()
+    {
+        Assert.True(DiscSniffer.CueIsPs1("FILE \"Juego (Track 1).bin\" BINARY\r\n  TRACK 01 MODE2/2352\r\n    INDEX 01 00:00:00\r\n"));
+        Assert.False(DiscSniffer.CueIsPs1("FILE \"Juego (Track 1).bin\" BINARY\r\n  TRACK 01 MODE1/2352\r\n    INDEX 01 00:00:00\r\n  TRACK 02 AUDIO\r\n"));
+        Assert.True(DiscSniffer.CueIsPs1("FILE \"Juego.bin\" BINARY\r\n"));
+    }
+
     [Fact]
     public void LoQueNoEsUnDiscoNoSeReconoce() =>
         Assert.Equal(DiscSniffer.Kind.Unknown, DiscSniffer.Sniff("iso", new EnMemoria(new byte[40_000])));

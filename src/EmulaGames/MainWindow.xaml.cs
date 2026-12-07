@@ -33,7 +33,7 @@ public partial class MainWindow : Window, IAppHost
     private readonly DispatcherTimer _toastTimer = new() { Interval = TimeSpan.FromMilliseconds(3400) };
     private readonly Stopwatch _clock = Stopwatch.StartNew();
     private readonly Dictionary<PadKey, double> _padHeld = new();
-    private readonly (bool Up, bool Down, bool Left, bool Right)[] _stick = new (bool, bool, bool, bool)[4];
+    private readonly (bool Up, bool Down, bool Left, bool Right)[] _stick = new (bool, bool, bool, bool)[Pads.Count];
 
     public MainWindow()
     {
@@ -381,9 +381,9 @@ public partial class MainWindow : Window, IAppHost
             return;
         }
         var pressed = new HashSet<PadKey>();
-        for (var i = 0; i < 4; i++)
+        for (var i = 0; i < Pads.Count; i++)
         {
-            var s = XInputPads.Read(i);
+            var s = Pads.Read(i);
             if (!s.Connected) continue;
             foreach (var k in AllPadKeys)
                 if (s.Has(k)) pressed.Add(k);

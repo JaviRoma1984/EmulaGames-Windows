@@ -46,4 +46,38 @@ public class MandosTests
         Assert.Equal(PadKey.A, map.Pad[PadButton.B]); // el de abajo es la ✕
         Assert.Equal(PadKey.B, map.Pad[PadButton.A]); // el de la derecha es el ○
     }
+
+    [Fact]
+    public void UnMandoUsbGenericoSePasaAlDeXboxPorPosicion()
+    {
+        const uint suelta = 0xFFFF;
+        // Botón 3 (✕, abajo) = A; botón 2 (○) = B; botón 4 (□) = X; botón 1 (△) = Y; 9 = Select; 10 = Start.
+        Assert.True(GenericPads.Convert(1u << 2, suelta, 0, 0, 0, 0).Has(PadKey.A));
+        Assert.True(GenericPads.Convert(1u << 1, suelta, 0, 0, 0, 0).Has(PadKey.B));
+        Assert.True(GenericPads.Convert(1u << 3, suelta, 0, 0, 0, 0).Has(PadKey.X));
+        Assert.True(GenericPads.Convert(1u << 0, suelta, 0, 0, 0, 0).Has(PadKey.Y));
+        var selectStart = GenericPads.Convert((1u << 8) | (1u << 9), suelta, 0, 0, 0, 0);
+        Assert.True(selectStart.Has(PadKey.Back) && selectStart.Has(PadKey.Start)); // el combo para salir de la partida
+        Assert.Equal(0u, GenericPads.Convert(0, suelta, 0, 0, 0, 0).Buttons);
+    }
+
+    [Fact]
+    public void LaCrucetaDeUnMandoGenericoSeLeeEnGrados()
+    {
+        Assert.True(GenericPads.Convert(0, 0, 0, 0, 0, 0).Has(PadKey.DpadUp));
+        Assert.True(GenericPads.Convert(0, 9000, 0, 0, 0, 0).Has(PadKey.DpadRight));
+        Assert.True(GenericPads.Convert(0, 18000, 0, 0, 0, 0).Has(PadKey.DpadDown));
+        Assert.True(GenericPads.Convert(0, 27000, 0, 0, 0, 0).Has(PadKey.DpadLeft));
+        var diagonal = GenericPads.Convert(0, 4500, 0, 0, 0, 0);
+        Assert.True(diagonal.Has(PadKey.DpadUp) && diagonal.Has(PadKey.DpadRight));
+        Assert.False(GenericPads.Convert(0, 0xFFFF, 0, 0, 0, 0).Has(PadKey.DpadUp));
+    }
+
+    [Fact]
+    public void LosMandosDeXboxNoSeLeenDosVeces()
+    {
+        Assert.True(GenericPads.IsXInput(0x045E, "Controla. Microsoft PC-joystick"));
+        Assert.True(GenericPads.IsXInput(0x046D, "Controller (Gamepad F310)"));
+        Assert.False(GenericPads.IsXInput(0x0079, "Generic USB Joystick"));
+    }
 }

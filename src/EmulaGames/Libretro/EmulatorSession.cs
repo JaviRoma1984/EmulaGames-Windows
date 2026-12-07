@@ -202,7 +202,7 @@ public sealed unsafe class EmulatorSession : IRetroFrontend, IDisposable
     private readonly bool[] _keys = new bool[256];
     private readonly uint[] _buttons = new uint[2];
     private readonly short[,] _analog = new short[2, 4]; // por jugador: izquierda X, Y, derecha X, Y
-    private readonly (bool Up, bool Down, bool Left, bool Right)[] _stickDpad = new (bool, bool, bool, bool)[4];
+    private readonly (bool Up, bool Down, bool Left, bool Right)[] _stickDpad = new (bool, bool, bool, bool)[Pads.Count];
 
     /** La tecla [key] se ha pulsado o soltado (lo manda la ventana). */
     public void SetKey(Key key, bool down)
@@ -216,13 +216,13 @@ public sealed unsafe class EmulatorSession : IRetroFrontend, IDisposable
     /** Vuelve a leer las teclas y botones elegidos (tras cambiarlos en «Controles»). */
     public void ReloadInputMap() => _map = InputMap.For(Console, _settings);
 
-    /** Los mandos de Xbox conectados ahora mismo (índices 0–3). */
+    /** Los mandos conectados ahora mismo: los de Xbox (0–3) y luego los USB genéricos (4–7). */
     public static List<(int Index, XInputPads.PadState State)> ConnectedPads()
     {
         var list = new List<(int, XInputPads.PadState)>();
-        for (var i = 0; i < 4; i++)
+        for (var i = 0; i < Pads.Count; i++)
         {
-            var s = XInputPads.Read(i);
+            var s = Pads.Read(i);
             if (s.Connected) list.Add((i, s));
         }
         return list;

@@ -236,6 +236,190 @@ public static class XInputPads
     private static float Axis(short v) => Math.Clamp(v / 32767f, -1f, 1f);
 }
 
+/**
+ * Todos los mandos: los 4 primeros huecos son los de Xbox (XInput) y los 4 siguientes, los mandos USB genéricos
+ * (DirectInput/HID). El orden decide quién es el jugador 1 y el 2.
+ */
+public static class Pads
+{
+    public const int Count = 4 + GenericPads.Max;
+
+    public static XInputPads.PadState Read(int index) => index < 4 ? XInputPads.Read(index) : GenericPads.Read(index - 4);
+}
+
+/**
+ * Los mandos USB «genéricos» que XInput no ve (los DragonRise baratos de estilo PlayStation o Super Nintendo, y en
+ * general los que Windows llama «dispositivo de juego compatible con HID»), leídos con la API de joystick de Windows
+ * (winmm). Sus botones pasan a los del mando de Xbox por posición, como en un mando de PlayStation: ✕ (abajo) = A,
+ * ○ = B, □ = X, △ = Y, L1/R1 = LB/RB, L2/R2 = LT/RT, Select = Back. Si alguno no cuadra, se cambia en «Controles».
+ * Los mandos de Xbox también salen en winmm: esos se saltan, porque ya se leen con XInput.
+ */
+public static class GenericPads
+{
+    public const int Max = 4;
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct JoyCaps
+    {
+        public ushort Mid, Pid;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string Name;
+        public uint XMin, XMax, YMin, YMax, ZMin, ZMax, NumButtons, PeriodMin, PeriodMax, RMin, RMax, UMin, UMax, VMin, VMax;
+        public uint Caps, MaxAxes, NumAxes, MaxButtons;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string RegKey;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)] public string OemVxd;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct JoyInfoEx
+    {
+        public uint Size, Flags, X, Y, Z, R, U, V, Buttons, ButtonNumber, Pov, Reserved1, Reserved2;
+    }
+
+    [DllImport("winmm.dll", CharSet = CharSet.Unicode)] private static extern uint joyGetDevCapsW(uint id, ref JoyCaps caps, uint size);
+    [DllImport("winmm.dll")] private static extern uint joyGetPosEx(uint id, ref JoyInfoEx info);
+    [DllImport("winmm.dll")] private static extern uint joyGetNumDevs();
+    [DllImport("winmm.dll")] private static extern uint joyConfigChanged(uint flags);
+
+    private const uint ReturnAll = 0xFF;
+    private const uint CapsHasZ = 0x01, CapsHasR = 0x02, CapsHasPov = 0x10;
+    private const uint PovCentered = 0xFFFF;
+    private const ushort MicrosoftVid = 0x045E;
+
+    /** Un mando encontrado: su número en winmm y sus medidas (rango de los ejes, si tiene cruceta...). */
+    private sealed record Device(uint Id, JoyCaps Caps, string Name);
+
+    private static volatile Device?[] _slots = new Device?[Max];
+    private static System.Threading.Timer? _scanner;
+    private static readonly object ScanLock = new();
+
+    /** Lee el mando genérico [slot] (0–3). Los mandos se buscan de fondo cada 2 segundos (enchufar y desenchufar). */
+    public static XInputPads.PadState Read(int slot)
+    {
+        if (_scanner == null) StartScanner();
+        var d = _slots[slot];
+        if (d == null) return default;
+        var info = new JoyInfoEx { Size = (uint)Marshal.SizeOf<JoyInfoEx>(), Flags = ReturnAll };
+        if (joyGetPosEx(d.Id, ref info) != 0) return default;
+        var c = d.Caps;
+        return Convert(info.Buttons, (c.Caps & CapsHasPov) != 0 ? info.Pov : PovCentered,
+            Norm(info.X, c.XMin, c.XMax), Norm(info.Y, c.YMin, c.YMax),
+            (c.Caps & CapsHasZ) != 0 ? Norm(info.Z, c.ZMin, c.ZMax) : 0,
+            (c.Caps & CapsHasR) != 0 ? Norm(info.R, c.RMin, c.RMax) : 0);
+    }
+
+    /** Los nombres de los mandos genéricos conectados (para el registro y la ayuda). */
+    public static IReadOnlyList<string> Connected() => _slots.Where(d => d != null).Select(d => d!.Name).ToList();
+
+    /**
+     * Botones (bit 0 = botón 1), cruceta (en centésimas de grado, 0xFFFF = suelta) y ejes (−1…1, Y hacia abajo) de un
+     * mando genérico, pasados al mando de Xbox.
+     */
+    public static XInputPads.PadState Convert(uint buttons, uint pov, float x, float y, float z, float r)
+    {
+        uint b = 0;
+        void Set(PadKey k, bool on) { if (on) b |= 1u << (int)k; }
+        bool Btn(int n) => (buttons & (1u << n)) != 0;
+        Set(PadKey.Y, Btn(0));
+        Set(PadKey.B, Btn(1));
+        Set(PadKey.A, Btn(2));
+        Set(PadKey.X, Btn(3));
+        Set(PadKey.LeftShoulder, Btn(4));
+        Set(PadKey.RightShoulder, Btn(5));
+        Set(PadKey.LeftTrigger, Btn(6));
+        Set(PadKey.RightTrigger, Btn(7));
+        Set(PadKey.Back, Btn(8));
+        Set(PadKey.Start, Btn(9));
+        Set(PadKey.LeftThumb, Btn(10));
+        Set(PadKey.RightThumb, Btn(11));
+        if (pov <= 36000)
+        {
+            Set(PadKey.DpadUp, pov >= 31500 || pov <= 4500);
+            Set(PadKey.DpadRight, pov is >= 4500 and <= 13500);
+            Set(PadKey.DpadDown, pov is >= 13500 and <= 22500);
+            Set(PadKey.DpadLeft, pov is >= 22500 and <= 31500);
+        }
+        return new XInputPads.PadState(true, b, x, y, z, r);
+    }
+
+    private static float Norm(uint v, uint min, uint max) =>
+        max <= min ? 0 : Math.Clamp((v - (float)min) / (max - min) * 2f - 1f, -1f, 1f);
+
+    private static void StartScanner()
+    {
+        lock (ScanLock)
+        {
+            if (_scanner != null) return;
+            Scan();
+            _scanner = new System.Threading.Timer(_ => Scan(), null, 2000, 2000);
+        }
+    }
+
+    /** Busca los mandos conectados (fuera de los hilos del juego y de la ventana: preguntar por uno que no está es lento). */
+    private static void Scan()
+    {
+        try
+        {
+            lock (ScanLock)
+            {
+                var old = _slots;
+                if (old.Any(d => d == null)) joyConfigChanged(0); // así winmm ve también los recién enchufados
+                var found = new List<Device>();
+                var count = joyGetNumDevs();
+                for (uint id = 0; id < count && found.Count < Max; id++)
+                {
+                    var caps = new JoyCaps();
+                    if (joyGetDevCapsW(id, ref caps, (uint)Marshal.SizeOf<JoyCaps>()) != 0) continue;
+                    var info = new JoyInfoEx { Size = (uint)Marshal.SizeOf<JoyInfoEx>(), Flags = ReturnAll };
+                    if (joyGetPosEx(id, ref info) != 0) continue;
+                    var name = OemName(caps.Mid, caps.Pid) ?? caps.Name;
+                    if (IsXInput(caps.Mid, name)) continue;
+                    found.Add(old.FirstOrDefault(d => d?.Id == id && d.Caps.Pid == caps.Pid) ?? new Device(id, caps, name));
+                }
+                // Cada mando se queda en su hueco mientras siga conectado (para no cambiar de jugador a media partida).
+                var slots = new Device?[Max];
+                foreach (var d in found)
+                {
+                    var keep = Array.FindIndex(old, o => o?.Id == d.Id);
+                    if (keep >= 0 && slots[keep] == null) slots[keep] = d;
+                }
+                foreach (var d in found.Where(d => !slots.Contains(d)))
+                {
+                    var free = Array.IndexOf(slots, null);
+                    if (free >= 0) slots[free] = d;
+                }
+                foreach (var d in slots.Where(d => d != null && !old.Contains(d)))
+                    AppLog.Write($"Mando USB genérico conectado: «{d!.Name}» (VID {d.Caps.Mid:X4}, PID {d.Caps.Pid:X4}, {d.Caps.NumButtons} botones)");
+                _slots = slots;
+            }
+        }
+        catch (Exception e)
+        {
+            AppLog.Write("No se pudieron buscar mandos USB genéricos: " + e.Message);
+        }
+    }
+
+    /** El nombre del mando que guarda Windows («Generic   USB  Joystick»...), por su VID y PID. */
+    private static string? OemName(ushort vid, ushort pid)
+    {
+        try
+        {
+            using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(
+                $@"System\CurrentControlSet\Control\MediaProperties\PrivateProperties\Joystick\OEM\VID_{vid:X4}&PID_{pid:X4}");
+            var name = (key?.GetValue("OEMName") as string)?.Trim();
+            return string.IsNullOrEmpty(name) ? null : System.Text.RegularExpressions.Regex.Replace(name, @"\s+", " ");
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    /** Los mandos de Xbox (y los que se hacen pasar por uno) se llaman «Controller (…)» o llevan el VID de Microsoft. */
+    public static bool IsXInput(ushort vid, string name) =>
+        vid == MicrosoftVid || name.StartsWith("Controller (", StringComparison.OrdinalIgnoreCase) ||
+        name.Contains("XBOX", StringComparison.OrdinalIgnoreCase) || name.Contains("XINPUT", StringComparison.OrdinalIgnoreCase);
+}
+
 /** La palanca convertida en cruceta (8 direcciones), con zona muerta e histéresis para que no tiemble. */
 public static class StickMath
 {

@@ -31,6 +31,11 @@ Teclado de serie: cruceta con las flechas, **Z X A S** (los cuatro botones), **Q
 **Intro** Start y **Mayús dcha.** Select. Mando de Xbox (o compatible XInput): los botones van por posición, como en la
 app de Android. En **F1 · Controles** se puede cambiar cualquier tecla o botón por consola y volver a lo de serie.
 
+**Mandos USB genéricos** (los que Windows llama «dispositivo de juego compatible con HID», como los DragonRise de
+estilo PlayStation o Super Nintendo): también valen, hasta 4 además de los de Xbox. Sus botones se toman como los de un
+mando de PlayStation y se pasan al de Xbox por posición: ✕ (abajo) = (A), ○ = (B), □ = (X), △ = (Y), L1/R1 = LB/RB,
+L2/R2 = LT/RT, Select = Back. Si en tu mando algún botón no cae donde debe, se cambia en **F1 · Controles**.
+
 | Consola | Botones (teclado / mando de Xbox) |
 |---|---|
 | Game Boy y Color | A = X / (B) · B = Z / (A) |
@@ -40,7 +45,7 @@ app de Android. En **F1 · Controles** se puede cambiar cualquier tecla o botón
 | MAME | botones 1–6, moneda = Mayús dcha. / Back |
 | NEO-GEO | A B C D = Z X A S / (A) (B) (X) (Y), moneda = Mayús dcha. / Back |
 
-Los Joy-Con de la Switch no son mandos XInput en Windows: para usarlos hace falta un programa que los convierta.
+Los Joy-Con de la Switch no se reconocen todavía: para usarlos hace falta un programa que los convierta en mando de Xbox.
 
 ## Consolas y archivos
 
@@ -80,7 +85,7 @@ Si el emulador se cae en mitad de un juego, al volver a abrir la app sale un avi
 ## Cómo está hecha
 
 - C# con .NET 10 y WPF. El «frontend» libretro está escrito a mano (`src/EmulaGames/Libretro`): carga la `.dll` del
-  núcleo, le da imagen (también OpenGL para la PSP), sonido (waveOut), teclado y mandos XInput.
+  núcleo, le da imagen (también OpenGL para la PSP), sonido (waveOut), teclado, mandos XInput y mandos USB genéricos (winmm).
 - Los núcleos van **dentro del `.exe`** y se copian a `%LOCALAPPDATA%\EmulaGames\nucleos` la primera vez. De dónde
   salen y sus licencias: [cores/LEEME.md](cores/LEEME.md).
 - Los dibujos de las consolas son vectoriales y hechos para la app (`UI/ConsoleArt.cs`), sin fotos.
@@ -130,3 +135,6 @@ La app es GPL-3.0 ([LICENSE](LICENSE)). mGBA es MPL-2.0; PCSX ReARMed y PPSSPP, 
 | F16 | Aviso de caída del emulador con «Reintentar ahora» | 🟡 |
 | F17 | Demos propias de Game Boy, Color y Advance para probar sin juegos | 🟡 |
 | F18 | Subir a GitHub (JaviRoma1984/EmulaGames-Windows) | 🟡 (subido el 08-12-2026, commit 2401b61, a tu orden; cada subida nueva, cuando la pidas) |
+| F19 | Carátulas más rápidas: la del juego elegido pasa delante y las de la consola abierta se bajan de fondo, 3 a la vez; nombres con números romanos y subtítulos | 🟡 (instalado) |
+| F20 | Los CD que no son de PlayStation (datos en MODE1, como los Metal Slug de NEO-GEO CD) ya no salen en la PlayStation | 🟡 (instalado) |
+| F21 | Mandos USB genéricos (DirectInput/HID, como tu «Generic USB Joystick» DragonRise) en menús y juegos, con los botones por posición | 🟡 (tu mando se reconoce; falta que lo pruebes jugando) |

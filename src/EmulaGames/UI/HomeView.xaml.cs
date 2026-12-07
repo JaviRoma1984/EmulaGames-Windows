@@ -71,6 +71,7 @@ public partial class HomeView : UserControl
     private bool _holdFired;
 
     private int _coverRequest;
+    private CancellationTokenSource? _prefetch;
     private string? _coverGameId;
 
     public HomeView()
@@ -290,6 +291,7 @@ public partial class HomeView : UserControl
         MenuPage.Visibility = Visibility.Visible;
         Hints.Text = MenuHints;
         _coverRequest++;
+        StopPrefetch();
     }
 
     private void OnBack(object sender, RoutedEventArgs e) => CloseGames();
@@ -443,6 +445,27 @@ public partial class HomeView : UserControl
         Games.SelectedIndex = index;
         Games.ScrollIntoView(Games.SelectedItem);
         ShowCover(SelectedGame, force: true);
+        StartPrefetch(index);
+    }
+
+    /**
+     * Baja de fondo las carátulas de la consola abierta, empezando por el juego elegido, para que al bajar por la lista ya
+     * estén. Se para al volver al menú o al cambiar de consola (las ya bajadas se quedan guardadas).
+     */
+    private void StartPrefetch(int from)
+    {
+        StopPrefetch();
+        if (!_gamesOpen || !State.Settings.CaratulasInternet || _rows.Count == 0) return;
+        var games = _rows.Skip(from).Concat(_rows.Take(from)).Select(r => r.Game).ToList();
+        _prefetch = new CancellationTokenSource();
+        _ = Covers.PrefetchAsync(games, State.Settings.Carpeta, _prefetch.Token);
+    }
+
+    private void StopPrefetch()
+    {
+        _prefetch?.Cancel();
+        _prefetch?.Dispose();
+        _prefetch = null;
     }
 
     private void ShowInfo(string title, string text, bool button)
@@ -455,6 +478,7 @@ public partial class HomeView : UserControl
         InfoText.Text = text;
         InfoButton.Visibility = button ? Visibility.Visible : Visibility.Collapsed;
         ShowCover(null, force: true);
+        StopPrefetch();
     }
 
     public void MoveGame(int delta)
@@ -707,6 +731,7 @@ public partial class HomeView : UserControl
             State.Settings.CaratulasInternet = !State.Settings.CaratulasInternet;
             State.SaveSettings();
             ShowCover(SelectedGame, force: true);
+            StartPrefetch(Math.Max(0, Games.SelectedIndex));
         }, isChecked: State.Settings.CaratulasInternet));
         menu.Items.Add(Item("Pantalla completa", () => _host.ToggleFullscreen(), "F11", _host.IsFullscreen));
         menu.Items.Add(new Separator());

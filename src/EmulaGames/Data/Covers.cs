@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Net.Http;
 using System.Text;
@@ -61,8 +62,17 @@ public static partial class Covers
         return http;
     }
 
-    private static readonly SemaphoreSlim OneAtATime = new(1, 1);
-    private static readonly Dictionary<string, List<string>> Indexes = new();
+    /** La lista de nombres de cada colección se lee de una en una; imágenes bajando a la vez, como mucho 4. */
+    private static readonly SemaphoreSlim IndexLock = new(1, 1);
+    private static readonly SemaphoreSlim Downloads = new(4, 4);
+    private static readonly ConcurrentDictionary<string, List<string>> Indexes = new();
+
+    /** Si GitHub no contesta (sin conexión o demasiadas consultas seguidas), no se le vuelve a preguntar en 5 minutos. */
+    private static readonly ConcurrentDictionary<string, DateTime> IndexFailed = new();
+    private static readonly TimeSpan RetryAfter = TimeSpan.FromMinutes(5);
+
+    /** Las carátulas que se están bajando ahora: si el juego elegido ya se baja de fondo, se espera a esa misma descarga. */
+    private static readonly ConcurrentDictionary<string, Task<string?>> InFlight = new();
 
     /** El nombre con que se busca: el del archivo (con sus etiquetas de región) o, en MAME y NEO-GEO, su descripción. */
     public static string SearchName(Game game)
@@ -80,47 +90,95 @@ public static partial class Covers
         var cached = Path.Combine(dir, key + ".png");
         if (File.Exists(cached)) return cached;
         var none = Path.Combine(dir, key + ".sin");
-        if (File.Exists(none) && DateTime.UtcNow - File.GetLastWriteTimeUtc(none) < IndexLife && ReadNone(none) == NoneMark(SearchName(game))) return null;
+        var wanted = SearchName(game);
+        if (File.Exists(none) && DateTime.UtcNow - File.GetLastWriteTimeUtc(none) < IndexLife && ReadNone(none) == NoneMark(wanted)) return null;
 
-        await OneAtATime.WaitAsync(ct);
+        // Una sola descarga por juego, aunque la pidan a la vez el juego elegido y la descarga de fondo.
+        var mine = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var task = InFlight.GetOrAdd(cached, mine.Task);
+        if (task == mine.Task) _ = RunFetchAsync(mine, game, wanted, dir, cached, none);
+        return await task.WaitAsync(ct);
+    }
+
+    /**
+     * Baja de fondo las carátulas que faltan de [games] (los de la consola abierta, empezando por el elegido), 3 a la vez,
+     * para que al elegir un juego ya esté. El juego elegido no espera a estas: su búsqueda va aparte y pasa delante.
+     */
+    public static async Task PrefetchAsync(IReadOnlyList<Game> games, string? gamesFolder, CancellationToken ct)
+    {
         try
         {
-            if (File.Exists(cached)) return cached;
-            var wanted = SearchName(game);
-            foreach (var repo in ReposOf(game.Console))
+            var options = new ParallelOptions { MaxDegreeOfParallelism = 3, CancellationToken = ct };
+            await Parallel.ForEachAsync(games, options, async (game, token) =>
             {
-                var names = await IndexAsync(repo, ct);
-                if (names == null) return null; // sin conexión: se probará otra vez
-                var best = BestMatch(wanted, names);
-                if (best == null) continue;
-                var bytes = await DownloadAsync(repo, best, ct);
-                if (bytes == null) return null;
-                Directory.CreateDirectory(dir);
-                await File.WriteAllBytesAsync(cached + ".tmp", bytes, ct);
-                File.Move(cached + ".tmp", cached, true);
-                AppLog.Write($"Carátula de «{game.Title}»: {repo}/{best}");
-                return cached;
-            }
-            Directory.CreateDirectory(dir);
-            await File.WriteAllTextAsync(none, NoneMark(wanted), ct); // no hay: no se vuelve a buscar en un mes
-            return null;
+                if (game.IsDemo || FindLocal(game, gamesFolder) != null) return;
+                await FindOnlineAsync(game, token);
+            });
         }
-        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or IOException)
+        catch (OperationCanceledException)
+        {
+            // se cerró la consola o se cambió de consola
+        }
+        catch (Exception e)
+        {
+            AppLog.Write("Carátulas de fondo: " + e.Message);
+        }
+    }
+
+    private static async Task RunFetchAsync(TaskCompletionSource<string?> done, Game game, string wanted, string dir, string cached, string none)
+    {
+        string? result = null;
+        try
+        {
+            result = await FetchAsync(game, wanted, dir, cached, none);
+        }
+        catch (Exception e)
         {
             AppLog.Write($"No se pudo bajar la carátula de «{game.Title}»: {e.Message}");
-            return null;
         }
         finally
         {
-            OneAtATime.Release();
+            InFlight.TryRemove(cached, out _);
+            done.SetResult(result);
         }
+    }
+
+    private static async Task<string?> FetchAsync(Game game, string wanted, string dir, string cached, string none)
+    {
+        if (File.Exists(cached)) return cached;
+        foreach (var repo in ReposOf(game.Console))
+        {
+            var names = await IndexAsync(repo);
+            if (names == null) return null; // sin conexión: se probará otra vez
+            var best = BestMatch(wanted, names);
+            if (best == null) continue;
+            byte[]? bytes;
+            await Downloads.WaitAsync();
+            try
+            {
+                bytes = await DownloadAsync(repo, best, CancellationToken.None);
+            }
+            finally
+            {
+                Downloads.Release();
+            }
+            if (bytes == null) return null;
+            Directory.CreateDirectory(dir);
+            await File.WriteAllBytesAsync(cached + ".tmp", bytes);
+            File.Move(cached + ".tmp", cached, true);
+            AppLog.Write($"Carátula de «{game.Title}»: {repo}/{best}");
+            return cached;
+        }
+        Directory.CreateDirectory(dir);
+        await File.WriteAllTextAsync(none, NoneMark(wanted)); // no hay: no se vuelve a buscar en un mes
+        return null;
     }
 
     /**
      * Lo que se apunta cuando un juego no tiene carátula: el nombre buscado y la versión de la comparación de nombres.
      * Si la comparación mejora (o el nombre cambia), se vuelve a buscar sin esperar al mes.
      */
-    private const int MatchVersion = 2;
+    private const int MatchVersion = 3;
 
     private static string NoneMark(string wanted) => $"v{MatchVersion}|{wanted}";
 
@@ -131,9 +189,27 @@ public static partial class Covers
     }
 
     /** Los nombres de todas las carátulas de un repositorio (sin «.png»), guardados un mes. */
-    private static async Task<List<string>?> IndexAsync(string repo, CancellationToken ct)
+    private static async Task<List<string>?> IndexAsync(string repo)
     {
         if (Indexes.TryGetValue(repo, out var known)) return known;
+        await IndexLock.WaitAsync();
+        try
+        {
+            if (Indexes.TryGetValue(repo, out known)) return known;
+            if (IndexFailed.TryGetValue(repo, out var failed) && DateTime.UtcNow - failed < RetryAfter) return null;
+            var names = await ReadIndexAsync(repo);
+            if (names == null) IndexFailed[repo] = DateTime.UtcNow;
+            return names;
+        }
+        finally
+        {
+            IndexLock.Release();
+        }
+    }
+
+    private static async Task<List<string>?> ReadIndexAsync(string repo)
+    {
+        var ct = CancellationToken.None;
         var file = Path.Combine(AppPaths.Covers, "indices", repo + ".txt");
         var info = new FileInfo(file);
         if (info.Exists && DateTime.UtcNow - info.LastWriteTimeUtc < IndexLife)
@@ -203,15 +279,24 @@ public static partial class Covers
         // (libretro cambia & * / : ` < > ? \ | por «_» en los nombres de archivo: «&» y «and» no cuentan)
         var s = TagsRegex().Replace(name, " ").Replace("'", "").Replace("’", "");
         s = new string(s.Normalize(NormalizationForm.FormD).Where(ch => CharUnicodeInfo.GetUnicodeCategory(ch) != UnicodeCategory.NonSpacingMark).ToArray());
-        var words = NotAlnum().Replace(s.ToLowerInvariant(), " ").Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(w => w is not ("the" or "and")).ToList();
+        var words = NotAlnum().Replace(s.ToLowerInvariant(), " ").Split(' ', StringSplitOptions.RemoveEmptyEntries)
+            .Where(w => w is not ("the" or "and"))
+            .Select(w => Roman.TryGetValue(w, out var n) ? n : w) // «Bloody Roar II» = «Bloody Roar 2»
+            .ToList();
         if (words.Count >= 2 && words[^1] == "1") words.RemoveAt(words.Count - 1);
         return string.Join(' ', words);
     }
 
+    /** Números romanos de las segundas partes (sin «i» ni «x», que también son palabras o letras de un título). */
+    private static readonly Dictionary<string, string> Roman = new()
+    {
+        ["ii"] = "2", ["iii"] = "3", ["iv"] = "4", ["v"] = "5", ["vi"] = "6", ["vii"] = "7", ["viii"] = "8", ["ix"] = "9",
+    };
+
     private static readonly (string Word, double Bonus)[] Regions =
         [("spain", 0.030), ("europe", 0.025), ("world", 0.020), ("usa", 0.015), ("japan", 0.005)];
 
-    private static readonly string[] Unwanted = ["beta", "proto", "demo", "sample", "kiosk", "hack", "pirate", "unl"];
+    private static readonly string[] Unwanted = ["beta", "proto", "demo", "sample", "promo", "kiosk", "hack", "pirate", "unl"];
 
     /**
      * La carátula que mejor encaja con [wanted] entre [names]: el mismo título sin etiquetas o, si no hay, uno casi igual
@@ -238,6 +323,9 @@ public static partial class Covers
                 var common = words.Count(other.Contains);
                 score = (double)common / words.Union(other).Count();
                 if (common == words.Count && words.Count >= 2 && other.Count - common == 1) score = Math.Max(score, 0.8);
+                // El título sin el subtítulo: «Bloody Roar 2» ~ «Bloody Roar 2 - Bringer of the New Age».
+                var dash = name.IndexOf(" - ", StringComparison.Ordinal);
+                if (dash > 0 && Normalize(name[..dash]) == key) score = Math.Max(score, 0.85);
                 if (score < 0.75) continue;
                 score *= 0.95;
             }

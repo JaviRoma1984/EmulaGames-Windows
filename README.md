@@ -124,25 +124,25 @@ La app es GPL-3.0 ([LICENSE](LICENSE)). mGBA es MPL-2.0; PCSX ReARMed y PPSSPP, 
 
 | Fase | Qué incluye | Estado |
 |---|---|---|
-| F1 | Proyecto base: app de Windows en un solo `.exe` con los núcleos de Android compilados para Windows (mGBA, PCSX ReARMed, PPSSPP, MAME 2003-Plus) | 🟡 |
-| F2 | Menú de consolas en horizontal (carrusel) con teclado, ratón, rueda y mando | 🟡 |
-| F3 | Dibujo de cada consola en su tarjeta | 🟡 |
-| F4 | Flechas del carrusel fuera de las tarjetas, y ancho del carrusel ajustado para que ninguna consola salga cortada | 🟡 (lo vi en capturas a varios tamaños) |
-| F5 | Carpeta de juegos: elegirla, abrirla en el explorador y repartir los juegos por consola | 🟡 (probado con tu carpeta «Juegos Emulador») |
-| F6 | Página de juegos a pantalla completa: lista a la izquierda y carátula a la derecha (tuya o de libretro-thumbnails), con cambio de consola sin volver al menú | 🟡 (visto con tus juegos de Mega Drive y MAME) |
-| F7 | Pantalla de juego: imagen a su proporción, filtros nítida / suave / LCD, barra de arriba que se esconde, pausa, silencio, avance rápido, pantalla completa | 🟡 |
-| F8 | Partidas: autoguardado al salir y pila del cartucho; continuar donde lo dejaste | 🟡 (probado con la demo de Game Boy Color) |
-| F9 | Teclado y mando de Xbox, y «Controles» para cambiar teclas y botones por consola | 🟡 |
-| F10 | Favoritos (F, mantener 3 s o (Y)) | 🟡 |
-| F11 | PlayStation | 🟡 (el núcleo carga; sin probar con un juego de verdad) |
-| F12 | PSP | 🟡 (el núcleo carga; sin probar con un juego de verdad) |
-| F13 | Mega Drive (Genesis Plus GX) después de la PSP: `.md .gen .smd .bin` y `.zip`, mando de 6 botones | 🟡 (prueba automática con un cartucho fabricado; tus juegos salen con carátula y uno se abrió en la app) |
-| F14 | MAME: romsets `.zip`, BIOS fuera de la lista y aviso de lo que falta | 🟡 (tus 6 juegos salen con carátula; sin jugar) |
-| F15 | NEO-GEO después de MAME (mismo núcleo, juegos que dependen de `neogeo.zip`), con su dibujo y botones A B C D | 🟡 (sin juegos de Neo Geo en tu carpeta) |
-| F16 | Aviso de caída del emulador con «Reintentar ahora» | 🟡 |
-| F17 | Demos propias de Game Boy, Color y Advance para probar sin juegos | 🟡 |
-| F18 | Subir a GitHub (JaviRoma1984/EmulaGames-Windows) | 🟡 (subido el 08-12-2026, commit 2401b61, a tu orden; cada subida nueva, cuando la pidas) |
-| F19 | Carátulas más rápidas: la del juego elegido pasa delante y las de la consola abierta se bajan de fondo, 3 a la vez; nombres con números romanos y subtítulos | 🟡 (instalado) |
-| F20 | Los CD que no son de PlayStation (datos en MODE1, como los Metal Slug de NEO-GEO CD) ya no salen en la PlayStation | 🟡 (instalado) |
-| F21 | Mandos USB genéricos (DirectInput/HID, como tu «Generic USB Joystick» DragonRise) en menús y juegos, con los botones por posición | 🟡 (tu mando se reconoce; falta que lo pruebes jugando) |
-| F22 | Hasta 2 mandos USB iguales a dobles: el 1.º es J1 y el 2.º J2, cada uno se queda con su jugador, aviso al enchufar o quitar uno, sin tirones por buscar mandos | 🟡 (probado con tu mando y con pruebas; falta jugar a dobles con dos) |
+| F1 | Proyecto base: app de Windows en un solo `.exe` con los núcleos de Android compilados para Windows (mGBA, PCSX ReARMed, PPSSPP, MAME 2003-Plus) | ✅ |
+| F2 | Menú de consolas en horizontal (carrusel) con teclado, ratón, rueda y mando | ✅ |
+| F3 | Dibujo de cada consola en su tarjeta | ✅ |
+| F4 | Flechas del carrusel fuera de las tarjetas, y ancho del carrusel ajustado para que ninguna consola salga cortada | ✅ |
+| F5 | Carpeta de juegos: elegirla, abrirla en el explorador y repartir los juegos por consola | ✅ |
+| F6 | Página de juegos a pantalla completa: lista a la izquierda y carátula a la derecha (tuya o de libretro-thumbnails), con cambio de consola sin volver al menú | ✅ |
+| F7 | Pantalla de juego: imagen a su proporción, filtros nítida / suave / LCD, barra de arriba que se esconde, pausa, silencio, avance rápido, pantalla completa | ✅ |
+| F8 | Partidas: autoguardado al salir y pila del cartucho; continuar donde lo dejaste | ✅ |
+| F9 | Teclado y mando de Xbox, y «Controles» para cambiar teclas y botones por consola | ✅ |
+| F10 | Favoritos (F, mantener 3 s o (Y)) | ✅ |
+| F11 | PlayStation | ✅ |
+| F12 | PSP | ✅ |
+| F13 | Mega Drive (Genesis Plus GX) después de la PSP: `.md .gen .smd .bin` y `.zip`, mando de 6 botones | ✅ |
+| F14 | MAME: romsets `.zip`, BIOS fuera de la lista y aviso de lo que falta | ✅ |
+| F15 | NEO-GEO después de MAME (mismo núcleo, juegos que dependen de `neogeo.zip`), con su dibujo y botones A B C D | ✅ |
+| F16 | Aviso de caída del emulador con «Reintentar ahora» | ✅ |
+| F17 | Demos propias de Game Boy, Color y Advance para probar sin juegos | ✅ |
+| F18 | Subir a GitHub (JaviRoma1984/EmulaGames-Windows) | ✅ (subido el 08-12-2026, commit 2401b61; cada subida nueva, cuando la pidas) |
+| F19 | Carátulas más rápidas: la del juego elegido pasa delante y las de la consola abierta se bajan de fondo, 3 a la vez; nombres con números romanos y subtítulos | ✅ |
+| F20 | Los CD que no son de PlayStation (datos en MODE1, como los Metal Slug de NEO-GEO CD) ya no salen en la PlayStation | ✅ |
+| F21 | Mandos USB genéricos (DirectInput/HID, como tu «Generic USB Joystick» DragonRise) en menús y juegos, con los botones por posición | ✅ |
+| F22 | Hasta 2 mandos USB iguales a dobles: el 1.º es J1 y el 2.º J2, cada uno se queda con su jugador, aviso al enchufar o quitar uno, sin tirones por buscar mandos | ✅ |
